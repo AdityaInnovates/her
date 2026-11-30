@@ -1,0 +1,10 @@
+{
+  "name": "AdityaLoveManisha",
+  "short_name": "AdityaLoveManisha",
+  "description": "A romantic interactive love-story website with a secret passcode.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#1a0a10",
+  "theme_color": "#1a0a10",
+  "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}
