@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1a0a10">
+<title>Manisha's Royal Birthday</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,700;1,500;1,700&family=Dancing+Script:wght@600;700&family=Nunito:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="locked">
+
+<!-- shared drawing defs -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <linearGradient id="goldG" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fff2b8"/>
+      <stop offset=".45" stop-color="#f0c060"/>
+      <stop offset="1" stop-color="#b8862b"/>
+    </linearGradient>
+    <symbol id="crown" viewBox="0 0 120 92">
+      <path d="M12 76 L8 26 L36 50 L60 10 L84 50 L112 26 L108 76 Z" fill="url(#goldG)" stroke="#9a6d1d" stroke-width="3" stroke-linejoin="round"/>
+      <rect x="10" y="76" width="100" height="12" rx="5" fill="url(#goldG)" stroke="#9a6d1d" stroke-width="3"/>
+      <circle cx="60" cy="9" r="6" fill="#ff5c8a" stroke="#9a6d1d" stroke-width="2"/>
+      <circle cx="8" cy="25" r="5" fill="#ff5c8a" stroke="#9a6d1d" stroke-width="2"/>
+      <circle cx="112" cy="25" r="5" fill="#ff5c8a" stroke="#9a6d1d" stroke-width="2"/>
+      <circle cx="60" cy="82" r="4.5" fill="#fff" opacity=".9"/>
+      <circle cx="34" cy="82" r="3.5" fill="#ff5c8a"/>
+      <circle cx="86" cy="82" r="3.5" fill="#ff5c8a"/>
+    </symbol>
+  </defs>
+</svg>
+
+<canvas id="bg" aria-hidden="true"></canvas>
+<canvas id="fx" aria-hidden="true"></canvas>
+<div id="progress" aria-hidden="true"><i></i></div>
+<button id="music" class="music" type="button" aria-label="Toggle music" hidden>&#9835;</button>
+
+<!-- ============ PASSCODE GATE ============ -->
+<div id="gate" role="dialog" aria-label="Enter passcode">
+  <div class="gate-card">
+    <svg class="lock" viewBox="0 0 100 120" aria-hidden="true">
+      <g class="shackle"><path d="M28 54 V38 a22 22 0 0 1 44 0 V54" fill="none" stroke="url(#goldG)" stroke-width="9" stroke-linecap="round"/></g>
+      <rect x="14" y="52" width="72" height="58" rx="13" fill="url(#goldG)"/>
+      <path d="M50 98 C36 88 34 76 42 72 C46 70 49 72 50 76 C51 72 54 70 58 72 C66 76 64 88 50 98 Z" fill="#7a1f3d"/>
+    </svg>
+    <p class="eyebrow">Only the Queen may enter</p>
+    <h1 class="gate-title">Hey you. Yes, you, gorgeous.</h1>
+    <p class="gate-sub">Type the most important date of the year.</p>
+    <div id="dots" class="dots" aria-label="Passcode progress"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    <p id="gateMsg" class="gate-msg" aria-live="polite">Hint: the day the world got luckier.</p>
+    <div class="keypad">
+      <button type="button" data-k="1">1</button><button type="button" data-k="2">2</button><button type="button" data-k="3">3</button>
+      <button type="button" data-k="4">4</button><button type="button" data-k="5">5</button><button type="button" data-k="6">6</button>
+      <button type="button" data-k="7">7</button><button type="button" data-k="8">8</button><button type="button" data-k="9">9</button>
+      <span></span><button type="button" data-k="0">0</button><button type="button" data-k="del" aria-label="Delete">&#9003;</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ THE SITE ============ -->
+<main id="site" hidden>
+
+  <!-- 1. Hero -->
+  <section class="chapter hero" id="hero">
+    <button class="crown-btn" id="heroCrown" type="button" aria-label="The Queen's crown">
+      <svg class="crown" viewBox="0 0 120 92"><use href="#crown"/></svg>
+    </button>
+    <p class="eyebrow">20 . 12 . 2005 &nbsp;&#9825;&nbsp; a day the world got luckier</p>
+    <h1 class="hero-title"><span id="heroLine" class="typing">Happy 21st Birthday, my Queen</span></h1>
+    <div class="name" id="heroName">Manisha</div>
+    <p class="lead" id="cdText"></p>
+    <div class="counter card" aria-label="Time since you were born">
+      <p class="counter-label">You have been making the world prettier for</p>
+      <div class="counter-grid">
+        <div><b id="cDays">0</b><span>days</span></div>
+        <div><b id="cH">0</b><span>hours</span></div>
+        <div><b id="cM">0</b><span>minutes</span></div>
+        <div><b id="cS">0</b><span>seconds</span></div>
+      </div>
+      <p class="counter-foot">And I would like to thank every single one of them.</p>
+    </div>
+    <p class="together" id="together" hidden></p>
+    <a class="cue" href="#crowning">Scroll, my Queen &darr;</a>
+    <div class="kiss" id="kiss" role="button" tabindex="0">
+      <div class="kiss-in"><span class="kiss-emoji">&#128139;</span><p>Come closer... I'm not allowed to say the rest. Yet.</p><small>(tap to close, blushing queen)</small></div>
+    </div>
+  </section>
+
+  <!-- 2. Coronation -->
+  <section class="chapter" id="crowning">
+    <p class="eyebrow reveal">Chapter one</p>
+    <h2 class="reveal">The Coronation</h2>
+    <div class="portrait reveal">
+      <div class="qc" id="queenCrown"><svg viewBox="0 0 120 92"><use href="#crown"/></svg></div>
+      <div class="portrait-in"><span>M</span></div>
+    </div>
+    <button class="btn pulse" id="crownBtn" type="button">Crown me</button>
+    <ol class="decrees" id="decrees"></ol>
+  </section>
+
+  <!-- 3. Pastry -->
+  <section class="chapter" id="pastrySec">
+    <p class="eyebrow reveal">Chapter two</p>
+    <h2 class="reveal">The Royal Pastry</h2>
+    <p class="lead reveal">Tap the pastry. Collect 21 choco chips, one for every year of being iconic.</p>
+    <div class="pastry-wrap reveal">
+      <svg id="pastry" viewBox="0 0 320 290" role="img" aria-label="A chocolate chip pastry with a candle">
+        <defs>
+          <clipPath id="sliceClip"><rect x="64" y="116" width="192" height="126" rx="18"/></clipPath>
+          <linearGradient id="glazeG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4a1d12"/><stop offset="1" stop-color="#2b0f09"/></linearGradient>
+          <radialGradient id="flameG" cx=".5" cy=".7" r=".6"><stop offset="0" stop-color="#fff7c2"/><stop offset=".5" stop-color="#ffc247"/><stop offset="1" stop-color="#ff7a3d"/></radialGradient>
+        </defs>
+        <ellipse cx="160" cy="252" rx="146" ry="24" fill="#f4e5dc"/>
+        <ellipse cx="160" cy="250" rx="124" ry="16" fill="#fffaf6"/>
+        <ellipse cx="160" cy="246" rx="108" ry="10" fill="rgba(0,0,0,.12)"/>
+        <g clip-path="url(#sliceClip)">
+          <rect x="64" y="116" width="192" height="126" fill="#5b2a1a"/>
+          <rect x="64" y="160" width="192" height="14" fill="#f8e8d2"/>
+          <rect x="64" y="204" width="192" height="14" fill="#f8e8d2"/>
+          <rect x="64" y="174" width="192" height="30" fill="#4a2016"/>
+          <path d="M64 116 H256 V146 C246 146 246 164 236 164 C226 164 226 146 214 146 C204 146 204 156 194 156 C182 156 184 142 170 142 C158 142 158 162 146 162 C134 162 136 144 124 144 C112 144 114 160 102 160 C90 160 92 146 80 146 C72 146 70 150 64 150 Z" fill="url(#glazeG)"/>
+          <path d="M80 124 C120 118 180 118 240 124" stroke="rgba(255,255,255,.22)" stroke-width="3" fill="none" stroke-linecap="round"/>
+        </g>
+        <g fill="#150604">
+          <ellipse cx="92" cy="130" rx="6" ry="4" transform="rotate(-20 92 130)"/>
+          <ellipse cx="128" cy="136" rx="5" ry="3.6" transform="rotate(15 128 136)"/>
+          <ellipse cx="200" cy="132" rx="6" ry="4" transform="rotate(25 200 132)"/>
+          <ellipse cx="232" cy="136" rx="5" ry="3.6" transform="rotate(-15 232 136)"/>
+          <ellipse cx="110" cy="190" rx="5" ry="3.6"/><ellipse cx="170" cy="188" rx="5" ry="3.6" transform="rotate(30 170 188)"/>
+          <ellipse cx="218" cy="192" rx="5" ry="3.6" transform="rotate(-25 218 192)"/>
+          <ellipse cx="90" cy="228" rx="5" ry="3.6"/><ellipse cx="150" cy="230" rx="5" ry="3.6" transform="rotate(20 150 230)"/>
+          <ellipse cx="206" cy="228" rx="5" ry="3.6"/>
+        </g>
+        <path d="M160 128 c-9-14-31-6-23 12 c4 9 18 19 23 22 c5-3 19-13 23-22 c8-18-14-26-23-12z" fill="#ff7da0" opacity=".95" transform="translate(0,-2) scale(1)"/>
+        <rect x="153" y="74" width="14" height="46" rx="4" fill="#ffd7e2"/>
+        <rect x="153" y="84" width="14" height="6" fill="#ff9db8"/><rect x="153" y="98" width="14" height="6" fill="#ff9db8"/>
+        <line x1="160" y1="74" x2="160" y2="66" stroke="#5a3a2a" stroke-width="2" stroke-linecap="round"/>
+        <g id="flame" class="flame"><path d="M160 36 C150 50 148 60 160 66 C172 60 170 50 160 36 Z" fill="url(#flameG)"/></g>
+        <g id="smoke"></g>
+      </svg>
+    </div>
+    <div class="chip-meter reveal"><span id="chipCount">0</span> / 21 choco chips</div>
+    <p class="chip-msg" id="chipMsg" aria-live="polite">Go on. The pastry won't tap itself.</p>
+    <button class="btn" id="blowBtn" type="button">Blow the candle &amp; make a wish</button>
+    <div class="wish" id="wishBox">
+      <form id="wishForm" autocomplete="off">
+        <label for="wishInput" class="wish-label">Whisper your wish, my Queen</label>
+        <input id="wishInput" type="text" maxlength="90" placeholder="Type it here (I won't peek. Much.)">
+        <button class="btn gold" type="submit">Seal it with a kiss</button>
+      </form>
+      <p class="wish-done" id="wishDone" hidden></p>
+    </div>
+  </section>
+
+  <!-- 4. Story -->
+  <section class="chapter" id="story">
+    <p class="eyebrow reveal">Chapter three</p>
+    <h2 class="reveal">Our Story</h2>
+    <p class="lead reveal">A tiny tour of the best thing that ever happened to me.</p>
+    <div class="timeline" id="timeline"></div>
+  </section>
+
+  <!-- 4b. Photos and clips -->
+  <section class="chapter" id="moments">
+    <p class="eyebrow reveal">Chapter four</p>
+    <h2 class="reveal">My Favourite Views</h2>
+    <p class="lead reveal">Zero mountains in these. Still the best scenery I know.</p>
+    <div class="polaroids" id="polaroids"></div>
+    <p class="eyebrow reveal vid-eyebrow">Now in motion</p>
+    <div class="videos" id="videos"></div>
+  </section>
+
+  <!-- 5. Letter -->
+  <section class="chapter" id="letter">
+    <p class="eyebrow reveal">Chapter five</p>
+    <h2 class="reveal">A Letter For You</h2>
+    <div class="env-wrap" id="envWrap">
+      <button class="env" id="envelope" type="button" aria-label="Open the letter">
+        <span class="seal">M</span>
+      </button>
+      <p class="tap-hint">Tap the envelope. It's only for you.</p>
+    </div>
+    <div class="letter-wrap" id="letterWrap">
+      <article class="paper" id="paper"></article>
+    </div>
+  </section>
+
+  <!-- 6. Distance -->
+  <section class="chapter" id="distance">
+    <canvas id="snow" aria-hidden="true"></canvas>
+    <p class="eyebrow reveal">Chapter six</p>
+    <h2 class="reveal">Mountains between us. For now.</h2>
+    <div class="scene reveal" id="scene">
+      <svg viewBox="0 0 700 380" role="img" aria-label="A glowing line from Shimla to me, turning into a little home">
+        <defs>
+          <linearGradient id="skyG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1c1033"/><stop offset=".7" stop-color="#5b2250"/><stop offset="1" stop-color="#a23d63"/></linearGradient>
+          <filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+        </defs>
+        <rect width="700" height="380" fill="url(#skyG)"/>
+        <circle cx="580" cy="70" r="26" fill="#fff3d6" opacity=".92"/>
+        <g fill="#fff" class="twk">
+          <circle cx="60" cy="40" r="1.6"/><circle cx="150" cy="80" r="1.2"/><circle cx="260" cy="36" r="1.8"/><circle cx="360" cy="70" r="1.2"/><circle cx="450" cy="30" r="1.6"/><circle cx="640" cy="130" r="1.3"/><circle cx="500" cy="100" r="1.1"/>
+        </g>
+        <polygon points="0,300 90,170 160,240 260,120 360,250 450,150 560,260 640,190 700,260 700,380 0,380" fill="#3a2349"/>
+        <polygon points="260,120 242,150 256,144 268,156 280,142 292,150" fill="#fff" opacity=".85"/>
+        <polygon points="90,170 74,196 88,190 100,200 108,188" fill="#fff" opacity=".8"/>
+        <polygon points="450,150 434,178 448,172 460,182 470,170" fill="#fff" opacity=".8"/>
+        <polygon points="0,345 120,250 220,325 330,240 450,335 560,270 700,345 700,380 0,380" fill="#26162f"/>
+        <rect x="0" y="338" width="700" height="42" fill="#f6e9ee" opacity=".92"/>
+
+        <g class="dist-g">
+          <path id="route" d="M110 252 C240 40, 470 330, 590 232" fill="none" stroke="#ff9db8" stroke-width="3" stroke-dasharray="8 10" stroke-linecap="round" filter="url(#glow)" class="route"/>
+          <g transform="translate(0,0)">
+            <path d="M0 5 C-9 -2 -7 -10 0 -6 C7 -10 9 -2 0 5Z" fill="#ff7da0" filter="url(#glow)" transform="scale(1.7)"><animateMotion dur="5.5s" repeatCount="indefinite" rotate="0"><mpath href="#route"/></animateMotion></path>
+          </g>
+          <circle cx="110" cy="252" r="9" fill="#ffd98a" filter="url(#glow)"/>
+          <circle cx="590" cy="232" r="9" fill="#ffd98a" filter="url(#glow)"/>
+          <text x="110" y="228" text-anchor="middle" class="svg-label">Shimla &middot; you</text>
+          <text x="590" y="208" text-anchor="middle" class="svg-label">me</text>
+        </g>
+
+        <g class="home-g">
+          <polygon points="262,222 350,148 438,222" fill="#b23a5c"/>
+          <rect x="296" y="120" width="18" height="40" fill="#7d2b43"/>
+          <rect x="272" y="220" width="156" height="118" fill="#5a2a2e"/>
+          <rect x="294" y="244" width="34" height="30" rx="3" fill="#ffd98a" filter="url(#glow)"/>
+          <rect x="372" y="244" width="34" height="30" rx="3" fill="#ffd98a" filter="url(#glow)"/>
+          <rect x="337" y="272" width="30" height="66" rx="4" fill="#f0c060"/>
+          <circle cx="360" cy="306" r="2.4" fill="#7d2b43"/>
+          <path d="M350 205 c-6-9-20-4-15 8 c3 6 12 12 15 14 c3-2 12-8 15-14 c5-12-9-17-15-8z" fill="#ffd9e3" filter="url(#glow)"/>
+          <text x="352" y="300" text-anchor="middle" class="svg-door">A &#9825; M</text>
+          <path d="M262 222 Q306 246 350 224 T438 222" fill="none" stroke="#fff3d6" stroke-width="1.5" opacity=".7"/>
+          <g class="bulbs">
+            <circle cx="282" cy="232" r="3.2"/><circle cx="306" cy="240" r="3.2"/><circle cx="328" cy="232" r="3.2"/><circle cx="352" cy="226" r="3.2"/><circle cx="376" cy="232" r="3.2"/><circle cx="398" cy="240" r="3.2"/><circle cx="420" cy="232" r="3.2"/>
+          </g>
+        </g>
+      </svg>
+    </div>
+    <p class="scene-text" id="sceneText">Every night the distance feels a little smaller. Watch.</p>
+    <button class="btn" id="closeGap" type="button">Close the distance</button>
+  </section>
+
+  <!-- 7. Report card -->
+  <section class="chapter" id="reportSec">
+    <p class="eyebrow reveal">Chapter seven</p>
+    <h2 class="reveal">The Queen's Report Card</h2>
+    <p class="lead reveal">Graded by a very serious, very biased examiner.</p>
+    <div class="report card reveal" id="report"></div>
+  </section>
+
+  <!-- 8. Reasons -->
+  <section class="chapter" id="reasonsSec">
+    <p class="eyebrow reveal">Chapter eight</p>
+    <h2 class="reveal">Why I Can't Stop Thinking About You</h2>
+    <p class="lead reveal">Scratch each card. Slowly. I know you can't resist.</p>
+    <div class="reasons" id="reasons"></div>
+  </section>
+
+  <!-- 9. Terms -->
+  <section class="chapter" id="termsSec">
+    <p class="eyebrow reveal">Chapter nine</p>
+    <h2 class="reveal">Terms &amp; Conditions of Dating Me</h2>
+    <p class="lead reveal">Please read carefully. Tick every box. There is no escape clause.</p>
+    <div class="terms card reveal">
+      <div id="clauses"></div>
+      <div class="terms-actions" id="termsActions">
+        <button class="btn" id="agree" type="button" disabled>I agree, obviously</button>
+        <button class="btn ghost" id="decline" type="button">Decline</button>
+      </div>
+      <p class="signed" id="signed" hidden>Signed, sealed and stamped by the Queen. No refunds. No returns. No escape.</p>
+    </div>
+  </section>
+
+  <!-- 10. Future -->
+  <section class="chapter" id="future">
+    <p class="eyebrow reveal">Chapter ten</p>
+    <h2 class="reveal">Someday Soon</h2>
+    <div class="fgrid" id="fgrid"></div>
+    <div class="ask reveal">
+      <p class="ask-q" id="askQ">Manisha, will you keep choosing me, forever?</p>
+      <div class="answers" id="answers">
+        <button class="btn yes" id="yes" type="button">Yes, always</button>
+        <button class="btn ghost no" id="no" type="button">No</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 11. Finale (appears after the yes) -->
+  <section class="chapter finale" id="finale" hidden>
+    <div class="lanterns" id="lanterns" aria-hidden="true"></div>
+    <p class="eyebrow">She said yes</p>
+    <h2 class="finale-title">I love you, Manisha</h2>
+    <p class="finale-sub">Happy 21st Birthday, my Queen. My heart, my home, my everything.</p>
+    <p class="finale-line" id="finalLine"></p>
+    <p class="sig">Forever yours, <span id="sigName"></span></p>
+    <a class="btn ghost" href="#hero">Read it all again</a>
+  </section>
+
+  <footer class="foot">Made with all my love, for Manisha &middot; 20.12.2005 &rarr; forever</footer>
+</main>
+
+<script src="config.js"></script>
+<script src="script.js"></script>
+</body>
+</html>
