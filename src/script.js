@@ -378,7 +378,7 @@
       function pop() {
         if (!on || muted) return; const t0 = ctx.currentTime, len = Math.floor(ctx.sampleRate * .4), buf = ctx.createBuffer(1, len, ctx.sampleRate), ch = buf.getChannelData(0);
         for (let i = 0; i < len; i++) ch[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3);
-        const s = ctx.createBufferSource(); s.buffer = buf; const f = ctx.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 420; const g = ctx.createGain(); g.gain.value = .22;
+        const s = ctx.createBufferSource(); s.buffer = buf; const f = ctx.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 260; const g = ctx.createGain(); g.gain.value = .09;
         s.connect(f); f.connect(g); g.connect(master); s.start(t0);
       }
       function stop() {
@@ -396,7 +396,7 @@
       let W = 0, H = 0, DPR = 1, N = 0, raf = 0, last = 0, t = 0, sphereR = 200;
       let X, Y, Z, VX, VY, VZ, TX, TY, TZ, R, G, B, TR, TG, TB, A, TA, SZ, TSZ, DL, PH, AM;
       let yaw = 0, yawT = 0, spin = 0, pitch = 0, pitchT = 0, shade = 0, shadeT = 0, pulseAmt = 0, pulseT = 0, jit = 0, sk = 8, sc = 4.5;
-      let stars = [], sparks = [], fwOn = false, nextFw = 0;
+      let stars = [], sparks = [], fwOn = false, nextFw = 0, swT = 0;
       const cache = new Array(32768);
       const col = (r, gg, b) => { const k = ((r >> 3) << 10) | ((gg >> 3) << 5) | (b >> 3); return cache[k] || (cache[k] = `rgb(${(r >> 3) << 3},${(gg >> 3) << 3},${(b >> 3) << 3})`); };
       const mix = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
@@ -422,7 +422,7 @@
         const perm = new Uint32Array(N); for (let i = 0; i < N; i++) perm[i] = i;
         for (let i = N - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0, x = perm[i]; perm[i] = perm[j]; perm[j] = x; }
         for (let i = pts.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0, x = pts[i]; pts[i] = pts[j]; pts[j] = x; }
-        const spread = o.spread ?? .6, kick = o.kick ?? 0;
+        swT = 0; const spread = o.spread ?? .6, kick = o.kick ?? 0;
         for (let j = 0; j < N; j++) {
           const i = perm[j];
           if (kick) { const d = Math.hypot(X[i], Y[i], Z[i]) || 1, sp = rand(.25, 1) * kick; VX[i] += X[i] / d * sp + rand(-1, 1) * kick * .2; VY[i] += Y[i] / d * sp + rand(-1, 1) * kick * .2; VZ[i] += Z[i] / d * sp; }
@@ -453,7 +453,7 @@
           if (Math.random() > Math.min(1, Math.pow(Math.max(0, lum - .06) * 1.15, .75) * 1.25 + .04)) continue;
           pts.push({ x: (cc + .5) * gx - w / 2 + rand(-.4, .4) * gx, y: (r + .5) * gy - h / 2 + rand(-.4, .4) * gy, z: 0, r: Math.min(255, d[k] * 1.15), g: Math.min(255, d[k + 1] * 1.15), b: Math.min(255, d[k + 2] * 1.15), s: 1.5 + lum * 1.4 });
         }
-        setSpring(15); assign(pts, { spread: 1, kick: 640 });
+        jit = .6; setSpring(7); assign(pts, { spread: 1.5, kick: 340 });
       }
       function textPts(text, o) {
         const c = document.createElement("canvas"); c.width = W; c.height = H; const q = c.getContext("2d", { willReadFrequently: true });
@@ -465,50 +465,58 @@
         const y0 = H / 2 - (lines.length - 1) * lh / 2; lines.forEach((l, k) => q.fillText(l, W / 2, y0 + k * lh));
         const d = q.getImageData(0, 0, W, H).data, st = o.step || 2, pts = [];
         for (let y = 0; y < H; y += st) for (let x = 0; x < W; x += st) if (d[(y * W + x) * 4 + 3] > 120) { const c2 = mix(o.c1, o.c2, x / W); pts.push({ x: x - W / 2, y: y - H / 2, z: rand(-6, 6), r: c2[0], g: c2[1], b: c2[2], s: o.s || 2.1 }); }
-        const extra = Math.floor(Math.min(N * .9, pts.length * 3) - pts.length), n0 = pts.length;
-        for (let k = 0; k < extra && n0; k++) { const p = pts[(Math.random() * n0) | 0]; pts.push({ ...p, x: p.x + rand(-1.7, 1.7), y: p.y + rand(-1.7, 1.7), z: rand(-8, 8) }); }
+        const extra = Math.floor(Math.min(N * .9, pts.length * (o.dup || 2)) - pts.length), n0 = pts.length;
+        for (let k = 0; k < extra && n0; k++) { const p = pts[(Math.random() * n0) | 0]; pts.push({ ...p, x: p.x + rand(-.6, .6), y: p.y + rand(-.6, .6), z: rand(-6, 6) }); }
         return pts;
       }
-      const WORDS = () => ({ fam: '"Dancing Script", cursive', wt: 700, fs: W < 700 ? 96 : 140, c1: GOLD, c2: ROSE, step: 3, s: 2.3, lh: 1.15 });
-      function words(lines, o) { flat(); setSpring(17); assign(textPts(lines, { ...WORDS(), ...o }), { spread: .8, kick: 520 }); }
-      function quote(s) { flat(); setSpring(17); assign(textPts(s, { fam: 'Nunito, sans-serif', wt: 800, fs: W < 700 ? 27 : 38, c1: CREAM, c2: BLUSH, step: 2, s: 1.9, lh: 1.5, mw: .82 }), { spread: .9, kick: 480 }); }
+      const WORDS = () => ({ fam: '"Dancing Script", cursive', wt: 700, fs: W < 700 ? 110 : 160, c1: GOLD, c2: ROSE, step: 2, s: 2.2, lh: 1.12, dup: 1.5 });
+      function words(lines, o) { flat(); jit = .3; setSpring(8); assign(textPts(lines, { ...WORDS(), ...o }), { spread: 1.3, kick: 300 }); }
+      function quote(s) { flat(); jit = .25; setSpring(8); assign(textPts(s, { fam: 'Nunito, sans-serif', wt: 800, fs: W < 700 ? 42 : Math.min(76, W * .056), c1: CREAM, c2: BLUSH, step: 2, s: 2.2, lh: 1.38, mw: .84, dup: 1.6 }), { spread: 1.3, kick: 300 }); }
       function heart() {
         flat(); pulseT = 1; const pts = [], s = Math.min(W, H) * .2, n = Math.floor(N * .8);
         while (pts.length < n) { const x = rand(-1.3, 1.3), y = rand(-1.3, 1.3), a = x * x + y * y - 1; if (a * a * a - x * x * y * y * y < 0) { const c = mix([255, 60, 110], [255, 170, 190], (y + 1.3) / 2.6); pts.push({ x: x * s, y: -y * s * 1.05 + s * .1, z: rand(-10, 10), r: c[0], g: c[1], b: c[2], s: 2 }); } }
-        setSpring(13); assign(pts, { spread: .9, kick: 560 });
+        setSpring(7); assign(pts, { spread: 1.4, kick: 320 });
       }
       function dissolve() { flat(); jit = 0; setSpring(3); assign([], { spread: 2.5, kick: 140, dim: .42 }); }
 
+      const HP = ["255,140,175", "255,110,150", "255,200,215", "255,214,130", "255,170,190"];
       function launch(x, y) {
-        const base = PALS[(Math.random() * PALS.length) | 0], n = W < 700 ? 26 : 40;
-        for (let k = 0; k < n; k++) { const a = k / n * TAU + rand(-.1, .1), sp = rand(50, 175); sparks.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, l: rand(1.3, 2.1), m: 2.1, c: base }); }
+        const base = HP[(Math.random() * HP.length) | 0], u = W < 700 ? 5.2 : 9;
+        if (Math.random() < .88) { // a heart that blooms outward and drifts
+          for (const [ring, n, c] of [[1, 70, base], [.6, 40, "255,225,235"]]) for (let k = 0; k < n; k++) {
+            const a = k / n * TAU, hx = 16 * Math.pow(Math.sin(a), 3), hy = -(13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a));
+            sparks.push({ x, y, vx: hx * u * ring * 1.05, vy: hy * u * ring * 1.05, l: rand(2.8, 3.6), m: 3.6, c, r: rand(1.1, 1.8) });
+          }
+        } else for (let k = 0; k < 60; k++) { const a = k / 60 * TAU, sp = rand(60, 130); sparks.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, l: rand(2.4, 3.2), m: 3.2, c: base, r: rand(1, 1.6) }); }
         Ambient.pop();
       }
-      const burstFw = (n) => { for (let k = 0; k < n; k++) setTimeout(() => { if (!sh.hidden) launch(rand(W * .15, W * .85), rand(H * .1, H * .4)); }, k * 420); };
+      const burstFw = (n) => { for (let k = 0; k < n; k++) setTimeout(() => { if (!sh.hidden) launch(rand(W * .2, W * .8), rand(H * .15, H * .42)); }, k * 650); };
 
       function frame(now) {
         raf = requestAnimationFrame(frame);
         const dt = Math.min(.045, (now - last) / 1000 || .016); last = now; t += dt;
-        const ce = 1 - Math.exp(-dt * 3), ce2 = 1 - Math.exp(-dt * 1.6), damp = Math.exp(-dt * 2.4);
+        swT += dt; const sw = .9 * Math.exp(-swT * 1.3), ce = 1 - Math.exp(-dt * 3), ce2 = 1 - Math.exp(-dt * 1.6), damp = Math.exp(-dt * 2.4);
         yawT += spin * dt; yaw += (yawT - yaw) * (1 - Math.exp(-dt * (spin ? 6 : 1.7))); pitch += (pitchT - pitch) * ce2; shade += (shadeT - shade) * ce2; pulseAmt += (pulseT - pulseAmt) * ce2;
         for (let i = 0; i < N; i++) {
           let tx = TX[i], ty = TY[i];
           if (AM[i]) { tx += Math.sin(t * .35 + PH[i]) * 28; ty += Math.cos(t * .28 + PH[i] * 1.7) * 28; }
           else if (jit) { tx += Math.sin(t * 1.9 + PH[i]) * jit; ty += Math.cos(t * 1.5 + PH[i] * 1.3) * jit; }
           if (DL[i] > 0) { DL[i] -= dt; VX[i] *= damp; VY[i] *= damp; VZ[i] *= damp; }
-          else { VX[i] += (sk * (tx - X[i]) - sc * VX[i]) * dt; VY[i] += (sk * (ty - Y[i]) - sc * VY[i]) * dt; VZ[i] += (sk * (TZ[i] - Z[i]) - sc * VZ[i]) * dt; }
+          else { const dx = tx - X[i], dy = ty - Y[i]; VX[i] += (sk * (dx - sw * dy) - sc * VX[i]) * dt; VY[i] += (sk * (dy + sw * dx) - sc * VY[i]) * dt; VZ[i] += (sk * (TZ[i] - Z[i]) - sc * VZ[i]) * dt; }
           X[i] += VX[i] * dt; Y[i] += VY[i] * dt; Z[i] += VZ[i] * dt;
           R[i] += (TR[i] - R[i]) * ce; G[i] += (TG[i] - G[i]) * ce; B[i] += (TB[i] - B[i]) * ce; A[i] += (TA[i] - A[i]) * ce; SZ[i] += (TSZ[i] - SZ[i]) * ce;
         }
         g.setTransform(DPR, 0, 0, DPR, 0, 0); g.globalCompositeOperation = "source-over"; g.globalAlpha = 1; g.fillStyle = "#03010a"; g.fillRect(0, 0, W, H);
         const gr = g.createRadialGradient(W / 2, H * .55, 0, W / 2, H * .55, Math.max(W, H) * .7); gr.addColorStop(0, "rgba(70,20,60,.35)"); gr.addColorStop(1, "rgba(0,0,0,0)"); g.fillStyle = gr; g.fillRect(0, 0, W, H);
         g.fillStyle = "#fff"; for (const s of stars) { g.globalAlpha = .12 + .22 * (.5 + .5 * Math.sin(t * s.s + s.p)); g.fillRect(s.x, s.y, 1.4, 1.4); }
-        if (fwOn && t > nextFw) { launch(rand(W * .12, W * .88), rand(H * .08, H * .38)); nextFw = t + rand(2.2, 4.2); }
+        if (fwOn && t > nextFw) { launch(rand(W * .12, W * .88), rand(H * .08, H * .38)); nextFw = t + rand(1.8, 3.2); }
         g.globalCompositeOperation = "lighter";
         for (let k = sparks.length - 1; k >= 0; k--) {
           const p = sparks[k]; p.l -= dt; if (p.l <= 0) { sparks.splice(k, 1); continue; }
-          p.vx *= .985; p.vy = p.vy * .985 + 42 * dt; p.x += p.vx * dt; p.y += p.vy * dt;
-          const a = p.l / p.m; g.globalAlpha = a * .8; g.fillStyle = `rgb(${p.c})`; g.fillRect(p.x - 1, p.y - 1, 2.2, 2.2); g.globalAlpha = a * .3; g.fillRect(p.x - p.vx * .03 - .7, p.y - p.vy * .03 - .7, 1.4, 1.4);
+          const dr = Math.exp(-dt * 1.15); p.vx *= dr; p.vy = p.vy * dr + 9 * dt; p.x += p.vx * dt; p.y += p.vy * dt;
+          const a = p.l / p.m, e = a * a * (3 - 2 * a); g.fillStyle = `rgb(${p.c})`;
+          g.globalAlpha = e * .14; g.beginPath(); g.arc(p.x, p.y, p.r * 3.6, 0, TAU); g.fill();
+          g.globalAlpha = Math.min(1, e * 1.5) * .9; g.beginPath(); g.arc(p.x, p.y, p.r * (.6 + .4 * a), 0, TAU); g.fill();
         }
         g.globalCompositeOperation = "source-over";
         const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch), ps = 1 + pulseAmt * .045 * Math.sin(t * 4.4);
@@ -530,13 +538,13 @@
         const plan = [
           () => { sphere(); return 9000; },
           () => { photo(im(0)); return 5800; },
-          () => { words(["I love you"]); return 4300; },
+          () => { words(["I love you"]); return 5200; },
           () => { photo(im(1)); return 5500; },
           () => { words(["Happy", "Birthday"]); burstFw(3); return 5000; },
           () => { photo(im(2)); return 5500; },
           () => { quote(QUOTES[0]); return 6200; },
           () => { photo(im(3)); return 5500; },
-          () => { words(["Manisha"], { c1: [255, 232, 160], c2: [255, 200, 120] }); return 3800; },
+          () => { words(["Manisha"], { c1: [255, 232, 160], c2: [255, 200, 120] }); return 4600; },
           () => { photo(im(4)); return 5500; },
           () => { quote(QUOTES[1]); return 6200; },
           () => { words(["Meri Jaan", "Meri Baby"]); return 4600; },
