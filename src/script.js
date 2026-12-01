@@ -260,11 +260,84 @@
     }));
     if (C.portrait) assetUrl(C.portrait).then((u) => { if (!u) return; const im = new Image(); im.src = u; im.alt = C.name; $(".portrait-in").replaceChildren(im); });
 
-    // lightbox
-    const lb = $("#lightbox");
-    const openLightbox = (src, cap) => { $("img", lb).src = src; $("figcaption", lb).textContent = cap || ""; lb.hidden = false; };
-    lb.addEventListener("click", () => { lb.hidden = true; });
-    addEventListener("keydown", (e) => { if (e.key === "Escape") lb.hidden = true; });
+    // ASCII photo viewer: the photo turns into a cloud of dots, settles into coloured letters, and reacts to touch
+    const lb = $("#lightbox"), lbCv = $("#asciiCv"), lbImg = $("#lbImg"), lbCap = $("#lbCap"), lbToggle = $("#lbToggle");
+    const RAMP = " .,:;irsXA253hMHGS#9B&@";
+    const V = { list: [], i: 0, raf: 0, token: 0 };
+    function openViewer(list, i) { V.list = list; lb.hidden = false; document.body.classList.add("lb-open"); showAt(i); }
+    function closeViewer() { V.token++; cancelAnimationFrame(V.raf); lb.hidden = true; document.body.classList.remove("lb-open"); lb.classList.remove("real"); }
+    function showAt(i) {
+      V.i = (i + V.list.length) % V.list.length; const it = V.list[V.i];
+      lbCap.textContent = it.cap || ""; lbImg.src = it.url; lb.classList.remove("real"); lbToggle.textContent = "Asli photo dekho";
+      const token = ++V.token; cancelAnimationFrame(V.raf);
+      const img = new Image(); img.onload = () => { if (token === V.token) drawAscii(img, token); }; img.src = it.url;
+    }
+    function drawAscii(img, token) {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const maxW = Math.min(innerWidth - 24, 720), maxH = Math.max(200, innerHeight - 190), ar = img.naturalWidth / img.naturalHeight;
+      let fw = maxW, fh = fw / ar; if (fh > maxH) { fh = maxH; fw = fh * ar; }
+      fw = Math.floor(fw); fh = Math.floor(fh);
+      const cw0 = Math.max(4, Math.min(7, fw / 95)), cols = Math.floor(fw / cw0), rows = Math.floor(fh / (cw0 * 1.7));
+      const gw = fw / cols, gh = fh / rows;
+      for (const el of [lbCv, lbImg]) { el.style.width = fw + "px"; el.style.height = fh + "px"; }
+      lbCv.width = Math.round(fw * dpr); lbCv.height = Math.round(fh * dpr);
+      const ctx = lbCv.getContext("2d"); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const sc = document.createElement("canvas"); sc.width = cols; sc.height = rows;
+      const sx = sc.getContext("2d", { willReadFrequently: true }); sx.drawImage(img, 0, 0, cols, rows);
+      const px = sx.getImageData(0, 0, cols, rows).data, cells = [];
+      for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+        const k = (r * cols + c) * 4, R = px[k], G = px[k + 1], B = px[k + 2], lum = (.299 * R + .587 * G + .114 * B) / 255;
+        if (lum < .06) continue;
+        const gi = Math.min(RAMP.length - 1, Math.floor(Math.pow(lum, .85) * RAMP.length));
+        const f = 1.3, a = Math.random() * 6.283, d = Math.max(fw, fh) * rand(.05, .55);
+        cells.push({ x: c * gw + gw / 2, y: r * gh + gh / 2, gi, col: `rgb(${Math.min(255, R * f | 0)},${Math.min(255, G * f | 0)},${Math.min(255, B * f | 0)})`,
+          sx: fw / 2 + Math.cos(a) * d, sy: fh / 2 + Math.sin(a) * d, dl: rand(0, .5), du: rand(.9, 1.4) });
+      }
+      const gl = document.createElement("canvas"); gl.width = lbCv.width; gl.height = lbCv.height;
+      const g = gl.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      g.font = `${gh}px "Courier New", ui-monospace, monospace`; g.textAlign = "center"; g.textBaseline = "middle";
+      for (const c of cells) { g.fillStyle = c.col; g.fillText(RAMP[c.gi], c.x, c.y); }
+      ctx.font = g.font; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      let ptr = null, ptrTimer = 0; const t0 = performance.now(), R = Math.max(44, Math.min(fw, fh) * .14);
+      const setPtr = (e) => { const b = lbCv.getBoundingClientRect(); ptr = { x: (e.clientX - b.left) * fw / b.width, y: (e.clientY - b.top) * fh / b.height }; clearTimeout(ptrTimer); };
+      lbCv.onpointermove = setPtr; lbCv.onpointerdown = (e) => { setPtr(e); try { lbCv.setPointerCapture(e.pointerId); } catch (_) {} };
+      lbCv.onpointerup = lbCv.onpointercancel = lbCv.onpointerleave = () => { ptrTimer = setTimeout(() => { ptr = null; }, 350); };
+      const ease = (t) => 1 - Math.pow(1 - t, 3);
+      const frame = (now) => {
+        if (token !== V.token) return;
+        const t = reduce ? 9 : (now - t0) / 1000, a = Math.max(0, Math.min(1, (t - 1.7) / .6));
+        ctx.clearRect(0, 0, fw, fh);
+        if (a < 1) {
+          ctx.globalAlpha = 1 - a; const s = Math.max(1.2, gw * .5);
+          for (const c of cells) { const p = ease(Math.max(0, Math.min(1, (t - c.dl) / c.du))); ctx.fillStyle = c.col; ctx.fillRect(c.sx + (c.x - c.sx) * p - s / 2, c.sy + (c.y - c.sy) * p - s / 2, s, s); }
+          ctx.globalAlpha = a;
+        }
+        ctx.drawImage(gl, 0, 0, fw, fh); ctx.globalAlpha = 1;
+        if (a >= 1) {
+          for (let n = 0; n < 40; n++) { // sparkle: a few letters flicker
+            const c = cells[(Math.random() * cells.length) | 0]; if (!c) break;
+            ctx.clearRect(c.x - gw / 2, c.y - gh / 2, gw, gh); ctx.fillStyle = c.col;
+            ctx.fillText(RAMP[Math.max(1, Math.min(RAMP.length - 1, c.gi + ((Math.random() * 5) | 0) - 2))], c.x, c.y);
+          }
+          if (ptr) for (const c of cells) { // touch ripple: letters get pushed away
+            const dx = c.x - ptr.x, dy = c.y - ptr.y, d = Math.hypot(dx, dy); if (d > R) continue;
+            const f = 1 - d / R, push = f * f * 26, ux = d ? dx / d : 0, uy = d ? dy / d : 0;
+            ctx.clearRect(c.x - gw / 2, c.y - gh / 2, gw, gh); ctx.fillStyle = f > .55 ? "#fff3e6" : c.col;
+            ctx.fillText(f > .55 ? "+" : RAMP[c.gi], c.x + ux * push, c.y + uy * push);
+          }
+        }
+        V.raf = requestAnimationFrame(frame);
+      };
+      V.raf = requestAnimationFrame(frame);
+    }
+    $("#lbClose").addEventListener("click", closeViewer);
+    $("#lbPrev").addEventListener("click", () => showAt(V.i - 1)); $("#lbNext").addEventListener("click", () => showAt(V.i + 1));
+    lbToggle.addEventListener("click", () => { lb.classList.toggle("real"); lbToggle.textContent = lb.classList.contains("real") ? "ASCII dekho" : "Asli photo dekho"; });
+    lb.addEventListener("click", (e) => { if (e.target === lb) closeViewer(); });
+    addEventListener("keydown", (e) => {
+      if (lb.hidden) return;
+      if (e.key === "Escape") closeViewer(); else if (e.key === "ArrowLeft") showAt(V.i - 1); else if (e.key === "ArrowRight") showAt(V.i + 1);
+    });
 
     // ring gallery (photos + video posters, interleaved)
     {
@@ -272,6 +345,7 @@
       const vd = (C.videos || []).map((v, i, a) => ({ k: (i + .5) / a.length, type: "video", src: v.poster, cap: v.caption }));
       const items = [...ph, ...vd].sort((x, y) => x.k - y.k), n = items.length, R = 39, ring = $("#ring");
       Promise.all(items.map((it) => assetUrl(it.src))).then((urls) => {
+        const photoList = items.map((it2, k) => ({ url: urls[k], cap: it2.cap, type: it2.type })).filter((x) => x.type === "photo");
         items.forEach((it, i) => {
           const a = (i / n) * Math.PI * 2 - Math.PI / 2;
           const t = document.createElement("button"); t.type = "button"; t.className = "tile" + (it.type === "video" ? " is-video" : "");
@@ -282,7 +356,7 @@
           const im = new Image(); im.src = urls[i]; im.alt = it.cap || ""; inn.appendChild(im);
           if (it.type === "video") { const b = document.createElement("i"); b.className = "tile-play"; b.textContent = "▶"; inn.appendChild(b); }
           t.appendChild(inn); ring.appendChild(t);
-          t.addEventListener("click", () => { if (it.type === "video") $("#videos").scrollIntoView({ behavior: "smooth", block: "center" }); else openLightbox(urls[i], it.cap); });
+          t.addEventListener("click", () => { if (it.type === "video") $("#videos").scrollIntoView({ behavior: "smooth", block: "center" }); else openViewer(photoList, photoList.findIndex((p2) => p2.url === urls[i])); });
         });
       });
     }
