@@ -188,7 +188,8 @@ h2 { font-size: clamp(2.1rem, 7vw, 3.8rem); line-height: 1.08; margin-bottom: .5
 
 /* ---------- moments ---------- */
 .ring { position: relative; width: min(88vw, 700px); aspect-ratio: 1; margin: 1.4rem auto 0; }
-.ring-center { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; gap: .2rem; pointer-events: none; }
+.ring-center { position: absolute; inset: 0; z-index: 3; display: grid; place-content: center; justify-items: center; text-align: center; gap: .9rem; pointer-events: none; }
+.ring-spin { position: absolute; inset: 0; z-index: 1; will-change: transform; }
 .ring-small { font-size: .7rem; letter-spacing: .3em; text-transform: uppercase; color: var(--gold); font-weight: 700; }
 .ring-big { font-family: var(--script); font-weight: 700; font-size: clamp(2.1rem, 9vw, 4rem); line-height: 1; background: linear-gradient(100deg, #fff2b8, #f0c060 40%, #ff9db8); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .ring-heart { font-size: 1.6rem; color: var(--rose-2); animation: beat 1.6s ease-in-out infinite; }
@@ -199,7 +200,7 @@ h2 { font-size: clamp(2.1rem, 7vw, 3.8rem); line-height: 1.08; margin-bottom: .5
   transition-delay: var(--d, 0s);
 }
 .ring.in .tile { left: var(--lx); top: var(--ly); transform: translate(-50%, -50%) rotate(var(--tilt)); opacity: 1; }
-.tile-in { position: relative; display: block; width: 100%; height: 100%; border-radius: 24%; overflow: hidden; box-shadow: 0 14px 30px rgba(0, 0, 0, .45); animation: floaty 5s ease-in-out infinite alternate; animation-delay: var(--fd, 0s); transition: scale .3s; }
+.tile-in { position: relative; display: block; width: 100%; height: 100%; border-radius: 24%; overflow: hidden; box-shadow: 0 14px 30px rgba(0, 0, 0, .45); animation: floaty 5s ease-in-out infinite alternate; animation-delay: var(--fd, 0s); transition: scale .3s; rotate: calc(var(--rot, 0deg) * -1); }
 .tile:hover .tile-in, .tile:focus-visible .tile-in { scale: 1.14; }
 .tile-in img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 25%; display: block; background: #3a1523; }
 .tile-play { position: absolute; right: 8%; bottom: 8%; width: 30%; aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center; background: rgba(0, 0, 0, .5); border: 1.5px solid #fff; font-style: normal; font-size: .7rem; padding-left: 2px; }
@@ -393,3 +394,18 @@ h2 { font-size: clamp(2.1rem, 7vw, 3.8rem); line-height: 1.08; margin-bottom: .5
 .lb-bar > button:not(.btn) { width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--line); background: rgba(255, 255, 255, .08); color: var(--cream); font-size: 1.6rem; line-height: 1; cursor: pointer; }
 .lb-hint { margin: 0; font-size: .75rem; color: rgba(255, 243, 230, .6); text-align: center; }
 body.lb-open { overflow: hidden; }
+
+/* ---------- play button in ring + dot show ---------- */
+.play-big { position: relative; width: clamp(78px, 17vw, 108px); aspect-ratio: 1; padding: 0; border: 0; background: none; cursor: pointer; pointer-events: auto; }
+.pb-core { position: absolute; inset: 0; border-radius: 50%; display: grid; place-items: center; padding-left: .3em; font-size: clamp(1.6rem, 5vw, 2.3rem); color: #3b0f1f; background: radial-gradient(circle at 35% 30%, #fff2b8, #f0c060 55%, #e8838f); box-shadow: 0 0 0 4px rgba(255, 230, 170, .35), 0 10px 40px rgba(240, 160, 90, .6), 0 0 70px rgba(255, 120, 160, .5); animation: pbBeat 1.8s ease-in-out infinite; transition: transform .25s; }
+.play-big:hover .pb-core { transform: scale(1.08); }
+.pb-ring { position: absolute; inset: 0; border-radius: 50%; border: 2px solid rgba(255, 220, 150, .7); animation: pbRing 2.4s ease-out infinite; }
+.pb-ring.r2 { animation-delay: 1.2s; }
+@keyframes pbBeat { 0%, 100% { scale: 1; } 50% { scale: 1.07; } }
+@keyframes pbRing { from { transform: scale(1); opacity: .9; } to { transform: scale(2.1); opacity: 0; } }
+.dshow { position: fixed; inset: 0; z-index: 95; background: #03010a; animation: fadeIn .8s; }
+.dshow[hidden] { display: none; }
+.dshow canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.show-snd { right: 64px; font-size: 1.2rem; }
+.show-snd.off { opacity: .45; }
+.show-again { position: absolute; left: 50%; bottom: 7vh; translate: -50% 0; animation: fadeIn 1.5s; }

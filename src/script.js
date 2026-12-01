@@ -339,13 +339,244 @@
       if (e.key === "Escape") closeViewer(); else if (e.key === "ArrowLeft") showAt(V.i - 1); else if (e.key === "ArrowRight") showAt(V.i + 1);
     });
 
+    /* ================= dot show (full-screen, dots only) ================= */
+    const SHOW = { photos: [], token: 0 };
+    const Ambient = (() => {
+      let ctx, master, lp, on = false, muted = false, timers = [], ci = 0;
+      const chords = [[110, 220, 261.63, 329.63], [87.31, 174.61, 220, 261.63], [65.41, 130.81, 196, 261.63, 329.63], [98, 196, 246.94, 293.66]];
+      const pent = [440, 523.25, 587.33, 659.25, 783.99, 880];
+      function setup() {
+        const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return false;
+        ctx = new AC(); master = ctx.createGain(); master.gain.value = 0;
+        lp = ctx.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 1500; lp.connect(master);
+        const d = ctx.createDelay(); d.delayTime.value = .42; const fb = ctx.createGain(); fb.gain.value = .5;
+        const f2 = ctx.createBiquadFilter(); f2.type = "lowpass"; f2.frequency.value = 1800; const wet = ctx.createGain(); wet.gain.value = .55;
+        master.connect(ctx.destination); master.connect(d); d.connect(f2); f2.connect(fb); fb.connect(d); f2.connect(wet); wet.connect(ctx.destination);
+        return true;
+      }
+      function pad(ch, when, dur) {
+        for (const f of ch) for (const [type, det, g] of [["sine", 0, .05], ["triangle", 6, .018]]) {
+          const o = ctx.createOscillator(), e = ctx.createGain(); o.type = type; o.frequency.value = f; o.detune.value = det;
+          e.gain.setValueAtTime(0, when); e.gain.linearRampToValueAtTime(g, when + 3); e.gain.setValueAtTime(g, when + dur - .5); e.gain.linearRampToValueAtTime(0, when + dur + 3.5);
+          o.connect(e); e.connect(lp); o.start(when); o.stop(when + dur + 4);
+        }
+      }
+      function bell(f, when) {
+        for (const [m, g] of [[1, .07], [2, .018]]) {
+          const o = ctx.createOscillator(), e = ctx.createGain(); o.type = "sine"; o.frequency.value = f * m;
+          e.gain.setValueAtTime(0, when); e.gain.linearRampToValueAtTime(g, when + .012); e.gain.exponentialRampToValueAtTime(.0001, when + 3.4);
+          o.connect(e); e.connect(master); o.start(when); o.stop(when + 3.5);
+        }
+      }
+      function nextChord() { if (!on) return; pad(chords[ci++ % chords.length], ctx.currentTime + .05, 7.6); timers.push(setTimeout(nextChord, 7600)); }
+      function nextBell() { if (!on) return; bell(pent[(Math.random() * pent.length) | 0], ctx.currentTime + .05); timers.push(setTimeout(nextBell, 1600 + Math.random() * 2600)); }
+      function start() {
+        if (!ctx && !setup()) return; if (ctx.state === "suspended") ctx.resume();
+        on = true; master.gain.cancelScheduledValues(ctx.currentTime); master.gain.setTargetAtTime(muted ? 0 : .65, ctx.currentTime, 1.2);
+        nextChord(); timers.push(setTimeout(nextBell, 2500));
+      }
+      function pop() {
+        if (!on || muted) return; const t0 = ctx.currentTime, len = Math.floor(ctx.sampleRate * .4), buf = ctx.createBuffer(1, len, ctx.sampleRate), ch = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) ch[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3);
+        const s = ctx.createBufferSource(); s.buffer = buf; const f = ctx.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 420; const g = ctx.createGain(); g.gain.value = .22;
+        s.connect(f); f.connect(g); g.connect(master); s.start(t0);
+      }
+      function stop() {
+        on = false; timers.forEach(clearTimeout); timers = [];
+        if (ctx) { master.gain.cancelScheduledValues(ctx.currentTime); master.gain.setTargetAtTime(0, ctx.currentTime, .35); const c = ctx; ctx = null; setTimeout(() => c.close().catch(() => {}), 2500); }
+      }
+      function mute() { muted = !muted; if (ctx) master.gain.setTargetAtTime(muted ? 0 : .65, ctx.currentTime, .2); return muted; }
+      return { start, stop, pop, mute };
+    })();
+
+    const Show = (() => {
+      const sh = $("#show"), cv = $("#showCv"), again = $("#showAgain"), snd = $("#showSnd"), g = cv.getContext("2d");
+      const TAU = Math.PI * 2, F = 820, GOLD = [255, 214, 130], ROSE = [255, 138, 170], CREAM = [255, 240, 226], BLUSH = [255, 196, 206];
+      const PALS = ["255,214,130", "255,140,175", "255,240,226", "200,170,255", "255,170,110"];
+      let W = 0, H = 0, DPR = 1, N = 0, raf = 0, last = 0, t = 0, sphereR = 200;
+      let X, Y, Z, VX, VY, VZ, TX, TY, TZ, R, G, B, TR, TG, TB, A, TA, SZ, TSZ, DL, PH, AM;
+      let yaw = 0, yawT = 0, spin = 0, pitch = 0, pitchT = 0, shade = 0, shadeT = 0, pulseAmt = 0, pulseT = 0, jit = 0, sk = 8, sc = 4.5;
+      let stars = [], sparks = [], fwOn = false, nextFw = 0;
+      const cache = new Array(32768);
+      const col = (r, gg, b) => { const k = ((r >> 3) << 10) | ((gg >> 3) << 5) | (b >> 3); return cache[k] || (cache[k] = `rgb(${(r >> 3) << 3},${(gg >> 3) << 3},${(b >> 3) << 3})`); };
+      const mix = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
+      const setSpring = (k) => { sk = k; sc = 2 * .82 * Math.sqrt(k); };
+
+      function setup() {
+        W = innerWidth; H = innerHeight; DPR = Math.min(devicePixelRatio || 1, 2); N = W < 700 ? 9500 : 14000;
+        cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+        const mk = () => new Float32Array(N);
+        X = mk(); Y = mk(); Z = mk(); VX = mk(); VY = mk(); VZ = mk(); TX = mk(); TY = mk(); TZ = mk(); R = mk(); G = mk(); B = mk(); TR = mk(); TG = mk(); TB = mk();
+        A = mk(); TA = mk(); SZ = mk(); TSZ = mk(); DL = mk(); PH = mk(); AM = new Uint8Array(N);
+        for (let i = 0; i < N; i++) {
+          const a = Math.random() * TAU, d = Math.max(W, H) * rand(.55, 1.2);
+          X[i] = Math.cos(a) * d; Y[i] = Math.sin(a) * d * .8; Z[i] = rand(-500, 500);
+          R[i] = TR[i] = 255; G[i] = TG[i] = 170; B[i] = TB[i] = 190; SZ[i] = TSZ[i] = 1.6; PH[i] = Math.random() * TAU;
+        }
+        stars = Array.from({ length: 70 }, () => ({ x: Math.random() * W, y: Math.random() * H, p: Math.random() * TAU, s: rand(.5, 1.3) }));
+        yaw = yawT = 0; spin = 0; pitch = pitchT = .36; shade = shadeT = 0; pulseAmt = pulseT = 0; jit = 0; sparks = []; fwOn = false; nextFw = 3; t = 0;
+      }
+
+      // give every dot a target; dots keep their current position and velocity, so they always travel there
+      function assign(pts, o = {}) {
+        const perm = new Uint32Array(N); for (let i = 0; i < N; i++) perm[i] = i;
+        for (let i = N - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0, x = perm[i]; perm[i] = perm[j]; perm[j] = x; }
+        for (let i = pts.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0, x = pts[i]; pts[i] = pts[j]; pts[j] = x; }
+        const spread = o.spread ?? .6, kick = o.kick ?? 0;
+        for (let j = 0; j < N; j++) {
+          const i = perm[j];
+          if (kick) { const d = Math.hypot(X[i], Y[i], Z[i]) || 1, sp = rand(.25, 1) * kick; VX[i] += X[i] / d * sp + rand(-1, 1) * kick * .2; VY[i] += Y[i] / d * sp + rand(-1, 1) * kick * .2; VZ[i] += Z[i] / d * sp; }
+          DL[i] = rand(0, spread);
+          if (j < pts.length) { const p = pts[j]; TX[i] = p.x; TY[i] = p.y; TZ[i] = p.z || 0; TR[i] = p.r; TG[i] = p.g; TB[i] = p.b; TA[i] = 1; TSZ[i] = p.s || 2; AM[i] = 0; }
+          else { const c = mix(GOLD, ROSE, Math.random()); TX[i] = rand(-W * .6, W * .6); TY[i] = rand(-H * .6, H * .6); TZ[i] = rand(-300, 300); TR[i] = c[0]; TG[i] = c[1]; TB[i] = c[2]; TA[i] = o.dim ?? .3; TSZ[i] = rand(1, 1.9); AM[i] = 1; }
+        }
+      }
+      const flat = () => { spin = 0; yawT = Math.ceil(yaw / TAU) * TAU; pitchT = 0; shadeT = 0; pulseT = 0; jit = .9; };
+
+      function sphere() {
+        sphereR = Math.min(W, H) * (W < 700 ? .3 : .27); const pts = [], ns = Math.floor(N * .84), nr = Math.floor(N * .12), ga = Math.PI * (3 - Math.sqrt(5));
+        for (let i = 0; i < ns; i++) {
+          const y = 1 - 2 * (i + .5) / ns, r = Math.sqrt(1 - y * y), th = i * ga, c = mix(ROSE, GOLD, (y + 1) / 2);
+          pts.push({ x: Math.cos(th) * r * sphereR, y: y * sphereR, z: Math.sin(th) * r * sphereR, r: c[0], g: c[1], b: c[2], s: 2.2 });
+        }
+        for (let i = 0; i < nr; i++) { const a = Math.random() * TAU, rr = sphereR * rand(1.5, 1.72); pts.push({ x: Math.cos(a) * rr, y: rand(-3, 3), z: Math.sin(a) * rr, r: 255, g: 232, b: 190, s: 1.8 }); }
+        spin = .5; pitchT = .38; shadeT = 1; jit = 0; setSpring(6); assign(pts, { spread: 2, kick: 0 });
+      }
+      function photo(img) {
+        flat(); fwOn = true;
+        const ar = img.naturalWidth / img.naturalHeight; let w = Math.min(W * .88, 560), h = w / ar; if (h > H * .78) { h = H * .78; w = h * ar; }
+        const step = Math.max(1.5, Math.sqrt(w * h / (N * 1.7))), cols = Math.max(8, Math.floor(w / step)), rows = Math.max(8, Math.floor(h / step));
+        const c = document.createElement("canvas"); c.width = cols; c.height = rows; const q = c.getContext("2d", { willReadFrequently: true }); q.drawImage(img, 0, 0, cols, rows);
+        const d = q.getImageData(0, 0, cols, rows).data, pts = [], gx = w / cols, gy = h / rows;
+        for (let r = 0; r < rows; r++) for (let cc = 0; cc < cols; cc++) {
+          const k = (r * cols + cc) * 4, lum = (.299 * d[k] + .587 * d[k + 1] + .114 * d[k + 2]) / 255;
+          if (Math.random() > Math.min(1, Math.pow(Math.max(0, lum - .06) * 1.15, .75) * 1.25 + .04)) continue;
+          pts.push({ x: (cc + .5) * gx - w / 2 + rand(-.4, .4) * gx, y: (r + .5) * gy - h / 2 + rand(-.4, .4) * gy, z: 0, r: Math.min(255, d[k] * 1.15), g: Math.min(255, d[k + 1] * 1.15), b: Math.min(255, d[k + 2] * 1.15), s: 1.5 + lum * 1.4 });
+        }
+        setSpring(15); assign(pts, { spread: 1, kick: 640 });
+      }
+      function textPts(text, o) {
+        const c = document.createElement("canvas"); c.width = W; c.height = H; const q = c.getContext("2d", { willReadFrequently: true });
+        const fam = o.fam, wt = o.wt, maxW = W * (o.mw || .86); let fs = o.fs, lines;
+        const meas = (s, f) => { q.font = `${wt} ${f}px ${fam}`; return q.measureText(s).width; };
+        if (Array.isArray(text)) { lines = text; const mw = Math.max(...lines.map((l) => meas(l, fs))); if (mw > maxW) fs *= maxW / mw; }
+        else { lines = []; let cur = ""; for (const w of text.split(" ")) { const tt = cur ? cur + " " + w : w; if (cur && meas(tt, fs) > maxW) { lines.push(cur); cur = w; } else cur = tt; } lines.push(cur); }
+        const lh = fs * (o.lh || 1.3); q.font = `${wt} ${fs}px ${fam}`; q.textAlign = "center"; q.textBaseline = "middle"; q.fillStyle = "#fff";
+        const y0 = H / 2 - (lines.length - 1) * lh / 2; lines.forEach((l, k) => q.fillText(l, W / 2, y0 + k * lh));
+        const d = q.getImageData(0, 0, W, H).data, st = o.step || 2, pts = [];
+        for (let y = 0; y < H; y += st) for (let x = 0; x < W; x += st) if (d[(y * W + x) * 4 + 3] > 120) { const c2 = mix(o.c1, o.c2, x / W); pts.push({ x: x - W / 2, y: y - H / 2, z: rand(-6, 6), r: c2[0], g: c2[1], b: c2[2], s: o.s || 2.1 }); }
+        const extra = Math.floor(Math.min(N * .9, pts.length * 3) - pts.length), n0 = pts.length;
+        for (let k = 0; k < extra && n0; k++) { const p = pts[(Math.random() * n0) | 0]; pts.push({ ...p, x: p.x + rand(-1.7, 1.7), y: p.y + rand(-1.7, 1.7), z: rand(-8, 8) }); }
+        return pts;
+      }
+      const WORDS = () => ({ fam: '"Dancing Script", cursive', wt: 700, fs: W < 700 ? 96 : 140, c1: GOLD, c2: ROSE, step: 3, s: 2.3, lh: 1.15 });
+      function words(lines, o) { flat(); setSpring(17); assign(textPts(lines, { ...WORDS(), ...o }), { spread: .8, kick: 520 }); }
+      function quote(s) { flat(); setSpring(17); assign(textPts(s, { fam: 'Nunito, sans-serif', wt: 800, fs: W < 700 ? 27 : 38, c1: CREAM, c2: BLUSH, step: 2, s: 1.9, lh: 1.5, mw: .82 }), { spread: .9, kick: 480 }); }
+      function heart() {
+        flat(); pulseT = 1; const pts = [], s = Math.min(W, H) * .2, n = Math.floor(N * .8);
+        while (pts.length < n) { const x = rand(-1.3, 1.3), y = rand(-1.3, 1.3), a = x * x + y * y - 1; if (a * a * a - x * x * y * y * y < 0) { const c = mix([255, 60, 110], [255, 170, 190], (y + 1.3) / 2.6); pts.push({ x: x * s, y: -y * s * 1.05 + s * .1, z: rand(-10, 10), r: c[0], g: c[1], b: c[2], s: 2 }); } }
+        setSpring(13); assign(pts, { spread: .9, kick: 560 });
+      }
+      function dissolve() { flat(); jit = 0; setSpring(3); assign([], { spread: 2.5, kick: 140, dim: .42 }); }
+
+      function launch(x, y) {
+        const base = PALS[(Math.random() * PALS.length) | 0], n = W < 700 ? 26 : 40;
+        for (let k = 0; k < n; k++) { const a = k / n * TAU + rand(-.1, .1), sp = rand(50, 175); sparks.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, l: rand(1.3, 2.1), m: 2.1, c: base }); }
+        Ambient.pop();
+      }
+      const burstFw = (n) => { for (let k = 0; k < n; k++) setTimeout(() => { if (!sh.hidden) launch(rand(W * .15, W * .85), rand(H * .1, H * .4)); }, k * 420); };
+
+      function frame(now) {
+        raf = requestAnimationFrame(frame);
+        const dt = Math.min(.045, (now - last) / 1000 || .016); last = now; t += dt;
+        const ce = 1 - Math.exp(-dt * 3), ce2 = 1 - Math.exp(-dt * 1.6), damp = Math.exp(-dt * 2.4);
+        yawT += spin * dt; yaw += (yawT - yaw) * (1 - Math.exp(-dt * (spin ? 6 : 1.7))); pitch += (pitchT - pitch) * ce2; shade += (shadeT - shade) * ce2; pulseAmt += (pulseT - pulseAmt) * ce2;
+        for (let i = 0; i < N; i++) {
+          let tx = TX[i], ty = TY[i];
+          if (AM[i]) { tx += Math.sin(t * .35 + PH[i]) * 28; ty += Math.cos(t * .28 + PH[i] * 1.7) * 28; }
+          else if (jit) { tx += Math.sin(t * 1.9 + PH[i]) * jit; ty += Math.cos(t * 1.5 + PH[i] * 1.3) * jit; }
+          if (DL[i] > 0) { DL[i] -= dt; VX[i] *= damp; VY[i] *= damp; VZ[i] *= damp; }
+          else { VX[i] += (sk * (tx - X[i]) - sc * VX[i]) * dt; VY[i] += (sk * (ty - Y[i]) - sc * VY[i]) * dt; VZ[i] += (sk * (TZ[i] - Z[i]) - sc * VZ[i]) * dt; }
+          X[i] += VX[i] * dt; Y[i] += VY[i] * dt; Z[i] += VZ[i] * dt;
+          R[i] += (TR[i] - R[i]) * ce; G[i] += (TG[i] - G[i]) * ce; B[i] += (TB[i] - B[i]) * ce; A[i] += (TA[i] - A[i]) * ce; SZ[i] += (TSZ[i] - SZ[i]) * ce;
+        }
+        g.setTransform(DPR, 0, 0, DPR, 0, 0); g.globalCompositeOperation = "source-over"; g.globalAlpha = 1; g.fillStyle = "#03010a"; g.fillRect(0, 0, W, H);
+        const gr = g.createRadialGradient(W / 2, H * .55, 0, W / 2, H * .55, Math.max(W, H) * .7); gr.addColorStop(0, "rgba(70,20,60,.35)"); gr.addColorStop(1, "rgba(0,0,0,0)"); g.fillStyle = gr; g.fillRect(0, 0, W, H);
+        g.fillStyle = "#fff"; for (const s of stars) { g.globalAlpha = .12 + .22 * (.5 + .5 * Math.sin(t * s.s + s.p)); g.fillRect(s.x, s.y, 1.4, 1.4); }
+        if (fwOn && t > nextFw) { launch(rand(W * .12, W * .88), rand(H * .08, H * .38)); nextFw = t + rand(2.2, 4.2); }
+        g.globalCompositeOperation = "lighter";
+        for (let k = sparks.length - 1; k >= 0; k--) {
+          const p = sparks[k]; p.l -= dt; if (p.l <= 0) { sparks.splice(k, 1); continue; }
+          p.vx *= .985; p.vy = p.vy * .985 + 42 * dt; p.x += p.vx * dt; p.y += p.vy * dt;
+          const a = p.l / p.m; g.globalAlpha = a * .8; g.fillStyle = `rgb(${p.c})`; g.fillRect(p.x - 1, p.y - 1, 2.2, 2.2); g.globalAlpha = a * .3; g.fillRect(p.x - p.vx * .03 - .7, p.y - p.vy * .03 - .7, 1.4, 1.4);
+        }
+        g.globalCompositeOperation = "source-over";
+        const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch), ps = 1 + pulseAmt * .045 * Math.sin(t * 4.4);
+        for (let i = 0; i < N; i++) {
+          const x = X[i] * ps, y = Y[i] * ps, z = Z[i] * ps, x1 = x * cy + z * sy, z1 = -x * sy + z * cy, y2 = y * cp - z1 * sp, z2 = y * sp + z1 * cp, s = F / (F + z2);
+          if (s <= 0) continue;
+          let al = A[i]; if (shade > .01) al *= 1 - shade * .6 * Math.min(1, Math.max(0, (z2 / sphereR + 1) / 2));
+          if (al < .03) continue;
+          const sx = W / 2 + x1 * s, sy2 = H / 2 + y2 * s, sz = Math.max(.8, SZ[i] * s);
+          if (sx < -4 || sx > W + 4 || sy2 < -4 || sy2 > H + 4) continue;
+          g.globalAlpha = al; g.fillStyle = col(R[i], G[i], B[i]); g.fillRect(sx - sz / 2, sy2 - sz / 2, sz, sz);
+        }
+        g.globalAlpha = 1;
+      }
+
+      const QUOTES = ["Tum saath ho toh har raasta ghar jaisa lagta hai.", "Meri duniya ka sabse khoobsurat mod, tumhari muskaan hai.", "Delhi mein ek chhota sa ghar, aur us ghar mein bas tum. Yahi sapna hai.", "Main har janam mein, bas tumhe hi chunoonga."];
+      async function play(token, imgs) {
+        const im = (k) => imgs[k % imgs.length];
+        const plan = [
+          () => { sphere(); return 9000; },
+          () => { photo(im(0)); return 5800; },
+          () => { words(["I love you"]); return 4300; },
+          () => { photo(im(1)); return 5500; },
+          () => { words(["Happy", "Birthday"]); burstFw(3); return 5000; },
+          () => { photo(im(2)); return 5500; },
+          () => { quote(QUOTES[0]); return 6200; },
+          () => { photo(im(3)); return 5500; },
+          () => { words(["Manisha"], { c1: [255, 232, 160], c2: [255, 200, 120] }); return 3800; },
+          () => { photo(im(4)); return 5500; },
+          () => { quote(QUOTES[1]); return 6200; },
+          () => { words(["Meri Jaan", "Meri Baby"]); return 4600; },
+          () => { heart(); return 5200; },
+          () => { quote(QUOTES[2]); return 7200; },
+          () => { quote(QUOTES[3]); return 6200; },
+          () => { words(["Happy Birthday", "Meri Jaan"]); burstFw(4); return 5400; },
+          () => { words(["Hamesha tumhara,", "Aditya ♥"], { c1: CREAM, c2: ROSE }); return 7000; },
+          () => { dissolve(); return 3500; }
+        ];
+        for (const s of plan) { if (token !== SHOW.token) return; const ms = s(); await new Promise((r) => setTimeout(r, ms)); }
+        if (token === SHOW.token) again.hidden = false;
+      }
+      async function start() {
+        const token = ++SHOW.token; again.hidden = true; cancelAnimationFrame(raf); setup(); last = performance.now(); raf = requestAnimationFrame(frame);
+        const imgs = (await Promise.all(SHOW.photos.map((p) => new Promise((r) => { const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); i.src = p.url; })))).filter(Boolean);
+        try { await Promise.all([document.fonts.load('700 80px "Dancing Script"'), document.fonts.load('800 30px Nunito')]); } catch (_) {}
+        if (token !== SHOW.token || !imgs.length) return; play(token, imgs);
+      }
+      function open() {
+        if (!SHOW.photos.length) return; sh.hidden = false; document.body.classList.add("lb-open"); Music.duck(true); Ambient.start(); start();
+      }
+      function close() { SHOW.token++; cancelAnimationFrame(raf); sh.hidden = true; document.body.classList.remove("lb-open"); Ambient.stop(); Music.duck(false); }
+      $("#showClose").addEventListener("click", close);
+      again.addEventListener("click", start);
+      snd.addEventListener("click", () => { snd.classList.toggle("off", Ambient.mute()); });
+      $("#playShow").addEventListener("click", open);
+      addEventListener("keydown", (e) => { if (!sh.hidden && e.key === "Escape") close(); });
+      let rw = innerWidth, rt = 0; addEventListener("resize", () => { if (sh.hidden || Math.abs(innerWidth - rw) < 60) return; rw = innerWidth; clearTimeout(rt); rt = setTimeout(start, 500); });
+      return { open, close };
+    })();
+
     // ring gallery (photos + video posters, interleaved)
     {
       const ph = (C.photos || []).map((p, i, a) => ({ k: (i + .5) / a.length, type: "photo", src: p.src, cap: p.caption }));
       const vd = (C.videos || []).map((v, i, a) => ({ k: (i + .5) / a.length, type: "video", src: v.poster, cap: v.caption }));
-      const items = [...ph, ...vd].sort((x, y) => x.k - y.k), n = items.length, R = 39, ring = $("#ring");
+      const items = [...ph, ...vd].sort((x, y) => x.k - y.k), n = items.length, R = 39, ring = $("#ring"), spin = document.createElement("div"); spin.className = "ring-spin"; ring.prepend(spin);
       Promise.all(items.map((it) => assetUrl(it.src))).then((urls) => {
         const photoList = items.map((it2, k) => ({ url: urls[k], cap: it2.cap, type: it2.type })).filter((x) => x.type === "photo");
+        SHOW.photos = photoList;
         items.forEach((it, i) => {
           const a = (i / n) * Math.PI * 2 - Math.PI / 2;
           const t = document.createElement("button"); t.type = "button"; t.className = "tile" + (it.type === "video" ? " is-video" : "");
@@ -355,10 +586,22 @@
           const inn = document.createElement("span"); inn.className = "tile-in"; inn.style.setProperty("--fd", (i * .55) + "s");
           const im = new Image(); im.src = urls[i]; im.alt = it.cap || ""; inn.appendChild(im);
           if (it.type === "video") { const b = document.createElement("i"); b.className = "tile-play"; b.textContent = "▶"; inn.appendChild(b); }
-          t.appendChild(inn); ring.appendChild(t);
+          t.appendChild(inn); spin.appendChild(t);
           t.addEventListener("click", () => { if (it.type === "video") $("#videos").scrollIntoView({ behavior: "smooth", block: "center" }); else openViewer(photoList, photoList.findIndex((p2) => p2.url === urls[i])); });
         });
       });
+      // wheel: the ring turns with the page scroll, eased so it feels like a heavy smooth wheel
+      let cur = 0, drift = 0, seen = false, lt = performance.now();
+      new IntersectionObserver((e) => { seen = e[0].isIntersecting; }, { rootMargin: "250px" }).observe(ring);
+      const spinLoop = (now) => {
+        requestAnimationFrame(spinLoop);
+        const dt = Math.min(.05, (now - lt) / 1000); lt = now;
+        if (!seen) { cur = scrollY * .16 + drift; return; }
+        if (!reduce) drift += dt * 2.5;
+        cur += (scrollY * .16 + drift - cur) * (1 - Math.exp(-dt * 4));
+        spin.style.transform = `rotate(${cur.toFixed(3)}deg)`; ring.style.setProperty("--rot", cur.toFixed(3) + "deg");
+      };
+      requestAnimationFrame(spinLoop);
     }
 
     // videos
